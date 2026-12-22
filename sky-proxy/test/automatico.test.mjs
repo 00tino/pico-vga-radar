@@ -31,6 +31,8 @@ test("LA4090 resuelve ARE, distingue tierra explícita y conserva el paquete com
 });
 
 test("METAR ausente, viejo o con visibilidad reducida", async t => {
+  assert.equal(resumir({obsTime:1797961920, wdir:130, wspd:8, wgst:16, temp:15.6, visib:"10+"}),
+    "1752Z 130/8G16KT 16C 16+KM");
   assert.match(resumir({obsTime:1797962400,wdir:"VRB",wspd:4,temp:0,visib:0.5}),/VRB\/4KT 0C 805M/);
   t.mock.method(globalThis,"fetch",async () => Response.json([{icaoId:"SAEZ",obsTime:1}]));
   assert.equal(await metar("EZE"),"");

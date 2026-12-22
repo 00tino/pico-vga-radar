@@ -4,8 +4,10 @@ const cache = new Map();
 export function resumir(m) {
   const temp = Number.isFinite(m.temp) ? Math.round(m.temp) + "C" : "--";
   const dir = m.wdir === "VRB" ? "VRB" : Number.isFinite(m.wdir) ? String(m.wdir).padStart(3, "0") : "---";
-  const viento = Number.isFinite(m.wspd) ? dir + "/" + m.wspd + "KT" : "--";
-  const vis = m.visib === "6+" ? "10+KM" : m.visib != null && Number.isFinite(Number(m.visib))
+  const rafaga = Number.isFinite(m.wgst) && m.wgst > m.wspd ? "G" + m.wgst : "";
+  const viento = Number.isFinite(m.wspd) ? dir + "/" + m.wspd + rafaga + "KT" : "--";
+  const vis = /^\d+\+$/.test(m.visib) ? Math.round(parseInt(m.visib, 10) * 1.609344) + "+KM"
+    : m.visib != null && m.visib !== "" && Number.isFinite(Number(m.visib))
     ? Math.round(Number(m.visib) * 1609) + "M" : "--";
   const hora = new Date(m.obsTime * 1000).toISOString().slice(11,16).replace(":", "");
   return hora + "Z " + viento + " " + temp + " " + vis;
