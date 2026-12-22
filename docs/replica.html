@@ -16,7 +16,7 @@
 <body>
 <div class="caja"><canvas id="pantalla"></canvas></div>
 <p id="estado">cargando el firmware…</p>
-<script src="radar-firmware.js?v=12"></script>
+<script src="radar-firmware.js?v=13"></script>
 <script>
 // La vista previa no dibuja nada por su cuenta: le pide los cuadros al mismo
 // codigo en C que corre en la Pico, compilado a WebAssembly. Por eso es una
@@ -24,7 +24,7 @@
 // reparto de la pantalla salen del firmware.
 (async () => {
   const q = new URLSearchParams(location.search);
-  const M = await RadarFirmware({ locateFile: (path) => path + "?v=12" });
+  const M = await RadarFirmware({ locateFile: (path) => path + "?v=13" });
   const estado = document.getElementById("estado");
 
   const init  = M.cwrap("radar_web_init", null, ["number","number","number","number"]);
