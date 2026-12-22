@@ -16,7 +16,7 @@
 <body>
 <div class="caja"><canvas id="pantalla"></canvas></div>
 <p id="estado">cargando el firmware…</p>
-<script src="radar-firmware.js?v=13"></script>
+<script src="radar-firmware.js?v=14"></script>
 <script>
 // La vista previa no dibuja nada por su cuenta: le pide los cuadros al mismo
 // codigo en C que corre en la Pico, compilado a WebAssembly. Por eso es una
@@ -24,7 +24,7 @@
 // reparto de la pantalla salen del firmware.
 (async () => {
   const q = new URLSearchParams(location.search);
-  const M = await RadarFirmware({ locateFile: (path) => path + "?v=13" });
+  const M = await RadarFirmware({ locateFile: (path) => path + "?v=14" });
   const estado = document.getElementById("estado");
 
   const init  = M.cwrap("radar_web_init", null, ["number","number","number","number"]);
@@ -33,7 +33,7 @@
   const listo = M.cwrap("radar_web_pantallas_listas", null, ["number","number"]);
   const casa  = M.cwrap("radar_web_casa", null, ["number","number","number","number"]);
   const vuelo = M.cwrap("radar_web_vuelo_seguido", null,
-                  ["string","string","string","string","string","number","number","number","number","number","number","number"]);
+                  ["string","string","string","string","string","number","number","number","number","number","number","number","string"]);
   const sinVuelo = M.cwrap("radar_web_sin_vuelo_real", null, []);
   const cuadro= M.cwrap("radar_web_cuadro", "number", []);
   const ancho = M.cwrap("radar_web_ancho", "number", []);
@@ -76,7 +76,7 @@
     if (sigue && v && v.posicion !== false && elegida.seguir)
       vuelo(v.adsb || elegida.seguir, v.matricula || "", v.tipo || "", v.ori || "", v.des || "",
             v.lat || 0, v.lon || 0, v.alt || 0, v.gs || 0, v.track || 0,
-            v.calidad === "estimada" ? 1 : 0, ahoraMin);
+            v.calidad === "estimada" ? 1 : 0, ahoraMin, v.metar || "");
     else if (sigue)
       sinVuelo();
     if (c && c.casa)

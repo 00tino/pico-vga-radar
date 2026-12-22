@@ -74,6 +74,10 @@
     .selector .leve { background: #292722; color: #f4e6cf; }
     .selector .acciones { margin-top: 10px; flex-wrap: wrap; }
     .selector .acciones button { flex: 1 0 auto; }
+    #recientes { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+    #recientes button { font: 600 12px var(--mono,monospace); padding: 7px 10px; }
+    #sumar-vuelo { margin-bottom: 8px; }
+    .ficha label { display: block; margin: 12px 0 5px; }
     .selector .estado { font-size: 12px; color: #c7beae; line-height: 1.5; margin: 8px 0; }
     .selector .resultados { max-height: 286px; overflow-y: auto; border-radius: 9px; background: #0e1013; }
     .selector .vuelo { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px;
@@ -172,6 +176,8 @@
         <section class="card" id="pantallas-card">
           <div class="section-head"><h2><span class="step">1</span>Pantallas</h2>
             <p>Podés usar de 1 a 8 pantallas. El monitor las muestra en este orden.</p></div>
+          <button type="button" id="sumar-vuelo">+ Seguir un vuelo</button>
+          <div id="recientes"></div>
           <div id="pantallas"></div>
           <button type="button" id="agregar" class="secondary">+ Agregar otra pantalla</button>
         </section>
@@ -242,7 +248,7 @@
     </div>
   </div>
 
-  <script src="selector-vuelo.js?v=2"></script>
+  <script src="selector-vuelo.js?v=3"></script>
   <script>
   // Los catorce temas, los mismos de radar.js y de radar.c. Si se toca uno hay
   // que tocarlo en los tres lados: acá es sólo la muestra de color.
@@ -336,6 +342,7 @@
     const cont = $("pantallas");
     cont.querySelectorAll("[data-selector]").forEach(caja => caja.cancelar?.());
     $("agregar").disabled = cfg.pantallas.length >= PANTALLAS_MAX;
+    pintarRecientes();
     actualizarGuardado();
     if (!cfg.pantallas.length) {
       cont.innerHTML = '<p class="vacio">Todavía no hay ninguna. Agregá al menos una.</p>';
@@ -434,6 +441,7 @@
     });
     cont.querySelectorAll("[data-quita]").forEach((b) => b.onclick = () => {
       cfg.pantallas.splice(Number(b.dataset.quita), 1);
+      if (!cfg.pantallas.length) cfg.pantallas.push(PANTALLA_NUEVA());
       if (sel >= cfg.pantallas.length) sel = Math.max(0, cfg.pantallas.length - 1);
       pintarPantallas(); pintarNombresApt(); previa(); volcarJson();
     });
@@ -472,7 +480,7 @@
     clearTimeout(pendiente);
     pendiente = setTimeout(mandarPrevia, 150);
   }
-  $("prev").src = "replica.html?v=13";
+  $("prev").src = "replica.html?v=14";
 
   function leerGenerales() {
     cfg.casa.on = $("casa_on").checked;
@@ -529,6 +537,33 @@
 
   function volcarJson() { $("json").textContent = JSON.stringify(paraElEquipo(), null, 2); }
 
+  function sumarVuelo(codigo) {
+    if (cfg.pantallas.length >= PANTALLAS_MAX) return;
+    cfg.pantallas.push({ ...PANTALLA_NUEVA(), nombre: codigo || "Seguimiento", vista: "follow_hybrid", seguir: codigo });
+    sel = cfg.pantallas.length - 1;
+    pintarPantallas(); previa(); volcarJson(); pintarNombresApt();
+    $("p-" + sel + "-seguir")?.focus();
+  }
+  $("sumar-vuelo").onclick = () => sumarVuelo("");
+  function guardarReciente(codigo) {
+    if (!/^[A-Z0-9-]{2,8}$/.test(codigo)) return;
+    recientes = [codigo, ...recientes.filter(c => c !== codigo)].slice(0, 8);
+    localStorage.setItem(claveHistorial, JSON.stringify(recientes));
+    pintarRecientes();
+  }
+  function pintarRecientes() {
+    const lleno = cfg.pantallas.length >= PANTALLAS_MAX;
+    $("sumar-vuelo").disabled = lleno;
+    const lista = $("recientes");
+    lista.textContent = recientes.length ? "Recientes" : "";
+    for (const codigo of recientes) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "secondary"; b.textContent = codigo;
+      b.disabled = lleno;
+      b.onclick = () => sumarVuelo(codigo);
+      lista.append(b);
+    }
+  }
   $("agregar").onclick = () => {
     cfg.pantallas.push(PANTALLA_NUEVA());
     sel = cfg.pantallas.length - 1;
@@ -596,6 +631,7 @@
       LISTA_N[p.lista] ?? 0,
       (p.apt || "").toUpperCase().slice(0, 3),
       p.km, p.vuelos, c.tema, (p.fijado || p.seguir || "").toUpperCase().slice(0, 8), p.segundos,
+      p.fijado ? p.fin || 0 : 0,
     ].map((v) => String(v).replace(/[~&|]/g, "")).join("~");
 
     const q = new URLSearchParams();
@@ -611,7 +647,7 @@
     const gr = (v) => Math.round((Number(v) || 0) * 10000);
     const casaLat = gr(c.casa && c.casa.lat), casaLon = gr(c.casa && c.casa.lon);
     const casaHay = c.casa && c.casa.on && (casaLat || casaLon);
-    q.set("casa", [casaHay ? 1 : 0, casaLat, casaLon,
+    if (!desdePlaca || cambioCasa) q.set("casa", [casaHay ? 1 : 0, casaLat, casaLon,
                    Math.min(50, Math.max(1, Number(c.casa && c.casa.km) || 3))].join("~"));
     q.set("n", c.pantallas.length);
     c.pantallas.forEach((p, i) => q.set("p" + i, campos(p)));
@@ -625,7 +661,7 @@
     const copia = paraElEquipo();
     // Una posición de la sesión anterior no es un dato en vivo.
     for (const p of copia.pantallas) delete p.preview_vuelo;
-    localStorage.setItem("picoRadarConfig", JSON.stringify(copia));
+    localStorage.setItem(claveConfig, JSON.stringify(copia));
     volcarJson();
 
     if (!PICO) {
@@ -735,6 +771,7 @@
 
   // --- Mi ubicación ---
   function ponerCasa(lat, lon, texto) {
+    cambioCasa = true;
     $("casa_lat").value = Number(lat).toFixed(4);
     $("casa_lon").value = Number(lon).toFixed(4);
     $("casa_on").checked = true;
@@ -776,7 +813,12 @@
     ponerCasa(a[2], a[3], "Puesta en " + cod + ". Si querés, corregí los números de arriba.");
   };
 
-  const guardado = localStorage.getItem("picoRadarConfig");
+  const claveConfig = "picoRadarConfig" + DEVICE_ID;
+  const claveHistorial = "picoVuelos" + DEVICE_ID;
+  let recientes = [];
+  try { recientes = JSON.parse(localStorage.getItem(claveHistorial) || "[]")
+    .filter(c => /^[A-Z0-9-]{2,8}$/.test(c)).slice(0, 8); } catch {}
+  const guardado = localStorage.getItem(claveConfig);
   if (guardado) {
     try {
       const c = JSON.parse(guardado);
@@ -785,6 +827,38 @@
         cfg = { ...cfg, ...c, casa: { ...cfg.casa, ...c.casa } };
       }
     } catch (e) {}
+  }
+  // El fragmento no se envía al alojamiento. El portal sólo incluye pantallas,
+  // sin credenciales ni coordenadas privadas del hogar.
+  let desdePlaca = false, cambioCasa = false;
+  $("casa-card").addEventListener("input", () => { cambioCasa = true; });
+  if (PICO && location.hash.startsWith("#v2=")) {
+    const [max, com, tz, ...filas] = location.hash.slice(4).split(".");
+    const importadas = [];
+    for (const hex of filas) {
+      if (!/^(?:[0-9a-f]{2}){1,130}$/i.test(hex)) continue;
+      const linea = new TextDecoder().decode(Uint8Array.from(hex.match(/../g), s => parseInt(s, 16)));
+      const [nombre, vista, lista, apt, km, vuelos, tema, id, segundos, fin] = linea.split("~");
+      const tipo = Object.keys(VISTA_N).find(t => VISTA_N[t] === Number(vista));
+      if (!tipo || !/^[A-Z0-9]{3}$/.test(apt) || !/^[!@A-Z0-9-]{0,8}$/.test(id)) continue;
+      if (+fin && +fin <= Date.now()/3600000) continue;
+      if (Object.hasOwn(TEMAS, tema)) cfg.tema = tema;
+      const llamada = id === "LA4090" ? "ARE4090" : id;
+      const previa = cfg.pantallas.find(p => p.fijado === llamada);
+      importadas.push({ nombre, vista: tipo, lista: +lista ? "fids" : "fa", apt,
+        km: +km, vuelos: +vuelos, segundos: +segundos, fijado: llamada, fin: +fin,
+        modo: +fin || /^[!@]/.test(id) ? "unico" : "repetir",
+        seguir: previa?.seguir || llamada, indicativo: previa?.indicativo || llamada });
+    }
+    if (filas.length && filas.length <= PANTALLAS_MAX) {
+      cfg.pantallas = importadas.length ? importadas : [PANTALLA_NUEVA()];
+      cfg.max_puntos = +max; cfg.solo_lineas = +com !== 0; cfg.zulu = +tz === 0;
+      desdePlaca = true;
+    }
+  }
+  if (!desdePlaca) {
+    cfg.pantallas = cfg.pantallas.filter(p => !p.fin || p.fin > Date.now()/3600000);
+    if (!cfg.pantallas.length) cfg.pantallas.push(PANTALLA_NUEVA());
   }
   // El simulador usa parámetros distintos de los que lee /save. Importar
   // su vista en la primera pantalla y conservar el resto de la rotación.

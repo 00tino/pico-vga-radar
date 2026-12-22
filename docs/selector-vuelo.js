@@ -12,7 +12,8 @@ function montarSelector(caja, p, i) {
   function leer(linea) {
     const f = linea.split("|"), adsb = f[1].trim();
     const m = adsb.match(/^([A-Z]{3})(\d{1,4}[A-Z]?)$/);
-    const al = m && (m[1] === "TAM" ? ["TAM", "LA", "LATAM Brasil"] :
+    const al = m && (m[1] === "ARE" ? ["ARE", "LA", "LATAM Colombia"] :
+      m[1] === "TAM" ? ["TAM", "LA", "LATAM Brasil"] :
       m[1] === "LAN" ? ["LAN", "LA", "LATAM"] : AEROLINEAS.find(a => a[0] === m[1]));
     const iata = m && (Object.keys(operadores).find(k => operadores[k] === m[1]) || al?.[1]);
     const mat = f[2].toUpperCase(), hex = f[0].toUpperCase();
@@ -62,6 +63,8 @@ function montarSelector(caja, p, i) {
       const texto = await r.text();
       if (!texto.startsWith("#1 ")) throw new Error("respuesta inválida");
       const filas = texto.trim().split("\n").slice(1).filter(s => s.split("|").length >= 11).map(leer);
+      const metar = texto.split("\n", 1)[0].match(/ ~[GA?]([^\r]*)/);
+      if (metar && filas[0]) filas[0].metar = metar[1];
       if (activo() && !control.signal.aborted) recibir(filas);
     } catch {
       if (activo() && !control.signal.aborted) fallo();
@@ -78,10 +81,39 @@ function montarSelector(caja, p, i) {
       <div class="datos">${escapar(v ? [v.linea, v.matricula && v.hex && "ICAO " + v.hex,
         v.fuente !== "ultima-señal" && v.fuente].filter(Boolean).join(" · ") : "")}</div>
       <div data-estado role="status"></div>
-      <div class="datos">Se mantiene este avión aunque cambie el número de vuelo.</div>
+      ${v?.metar ? '<div class="datos">METAR ' + escapar(v.des + " · " + v.metar) + '</div>' : ""}
+      <label>Seguimiento
+        <select data-modo>
+          <option value="unico">Solo este viaje</option>
+          <option value="repetir">Cada vez que opere este vuelo</option>
+        </select>
+      </label>
+      <div class="datos" data-explica></div>
       <div class="acciones"><button type="button" class="leve" data-volver>${confirmado ? "Cambiar" : "Volver"}</button>
         <button type="button" class="primario" data-aceptar>${confirmado ? "Actualizar" : "Seguir este avión"}</button></div></div>`;
     estado(v ? senal(v) : "Buscando señal…", v?.calidad);
+    const modo = campo("modo");
+    const indicativo = v?.adsb || p.indicativo || p.seguir;
+    modo.value = p.modo || "unico";
+    modo.options[1].disabled = !/^[A-Z]{2,3}\d{1,4}[A-Z]?$/.test(indicativo);
+    function explicar() {
+      campo("explica").textContent = modo.value === "repetir"
+        ? "Vuelve a la rotación cuando haya señal de " + indicativo + ", aunque cambie la matrícula."
+        : "Sigue este avión hasta el aterrizaje o por un máximo de 24 horas.";
+    }
+    function aplicarModo() {
+      p.modo = modo.value;
+      p.indicativo = indicativo;
+      p.fin = p.modo === "unico" ? Math.floor(Date.now()/3600000) + 24 : 0;
+      p.fijado = p.fin ? v?.fijado || p.fijado : indicativo;
+      guardarReciente(indicativo);
+      volcarJson();
+    }
+    explicar();
+    modo.onchange = () => {
+      explicar();
+      if (confirmado) { aplicarModo(); actualizarGuardado(); programar(); }
+    };
     campo("volver").onclick = () => buscar(confirmado ? "" : seleccion, false);
     if (confirmado) {
       campo("aceptar").onclick = actualizar;
@@ -91,6 +123,7 @@ function montarSelector(caja, p, i) {
       p.seguir = v.adsb || v.matricula || v.hex;
       p.fijado = v.fijado;
       p.preview_vuelo = v;
+      aplicarModo();
       caja.removeAttribute("data-editando");
       ficha(v, true);
       actualizarGuardado(); previa(); volcarJson();
@@ -103,8 +136,7 @@ function montarSelector(caja, p, i) {
   }
   function actualizar() {
     estado("Actualizando posición…");
-    const params = { sigo: p.fijado, n: 1, tz: 0 };
-    if (DEVICE_ID) params.dev = DEVICE_ID;
+    const params = { sigo: p.fijado, n: 1, tz: 0, auto: 1 };
     function mostrar(v, mensaje) {
       p.preview_vuelo = v || null;
       if (v) p.seguir = v.adsb || v.matricula || v.hex;
@@ -152,7 +184,7 @@ function montarSelector(caja, p, i) {
     }
     const consulta = /^[A-Z]{1,2}-[A-Z]/.test(valor) ? valor : indicativo(valor);
     listar([], "Buscando " + valor + " en todo el mundo…");
-    consultar({ sigo: consulta, opciones: 1, n: 48 }, filas => {
+    consultar({ sigo: consulta, opciones: 1, n: 48, auto: 1 }, filas => {
       const candidatas = filas.filter(v => coincide(v, codigo) || coincide(v, consulta));
       for (const local of zona.filter(v => coincide(v, codigo) || coincide(v, consulta))) {
         if (!candidatas.some(v => v.fijado === local.fijado)) candidatas.push(local);
@@ -161,6 +193,21 @@ function montarSelector(caja, p, i) {
       if (!opciones.length) {
         listar(candidatas, candidatas.length ? "Ruta conocida, todavía sin avión identificado. Volvé a buscar cuando transmita." :
           "No encontré ese vuelo. Revisá el código o probá con la matrícula.");
+        const esperado = codigo === "LA4090" ? "ARE4090" : consulta;
+        if (/^[A-Z]{3}\d{1,4}[A-Z]?$/.test(esperado)) {
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.textContent = "Seguir " + esperado + " cuando haya señal";
+          boton.onclick = () => {
+            p.fijado = p.seguir = p.indicativo = esperado;
+            p.modo = "repetir"; p.fin = 0; p.preview_vuelo = null;
+            guardarReciente(esperado);
+            caja.removeAttribute("data-editando");
+            ficha(null, true); estado("En espera. El radar sigue activo.");
+            actualizarGuardado(); previa(); volcarJson(); programar();
+          };
+          campo("lista").appendChild(boton);
+        }
       } else if (opciones.length === 1) {
         seleccion = valor;
         ficha(opciones[0], false);

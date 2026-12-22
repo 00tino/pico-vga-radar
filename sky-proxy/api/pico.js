@@ -36,6 +36,7 @@ import {
 } from "../lib/pro.mjs";
 import { obtenerVueloFr24 } from "../lib/fr24.mjs";
 
+import { metar } from "../lib/metar.mjs";
 const RUTAS = new Map();          // callsign -> "ORI|DES", mientras viva el lambda
 const RUTA_COORDS = new Map();    // callsign -> coordenadas publicadas de ambos aeropuertos
 const RUTAS_MAX = 4000;
@@ -374,7 +375,8 @@ export default async function handler(req, res) {
   // hubiera dejado afuera: si alguien pide seguir un vuelo a Panama, a los
   // diez minutos ya salio del alcance del radar y es justo cuando lo quiere
   // ver.
-  const entrada = String(req.query.sigo || "").toUpperCase();
+  const solicitado = String(req.query.sigo || "").toUpperCase();
+  const entrada = solicitado === "LA4090" ? "ARE4090" : solicitado;
   const porHex = entrada.startsWith("@"), porRegistro = entrada.startsWith("!");
   const fijo = porHex || porRegistro;
   const opciones = req.query.opciones === "1";
@@ -385,7 +387,7 @@ export default async function handler(req, res) {
   const sigoCrudo = entrada.replace(/[^A-Z0-9-]/g, "").slice(0, 9);
   const sigo = sigoCrudo.replace(/[^A-Z0-9]/g, "");
   // Explorar candidatos nunca debe activar el proveedor de pago.
-  const equipo = opciones || porHex ? "" : normalizarEquipo(req.query.dev);
+  const equipo = opciones || porHex || req.query.auto === "1" ? "" : normalizarEquipo(req.query.dev);
   // Minutos que hay que sumarle al UTC para la hora local del equipo.
   const tz = Math.min(840, Math.max(-720, Math.round(Number(req.query.tz) || 0)));
 
@@ -484,7 +486,7 @@ export default async function handler(req, res) {
   let alternativas = [];
   if (sigo) {
     const latam = opciones && !fijo && /^LA\d{1,4}[A-Z]?$/.test(sigo)
-      ? ["TAM", "LAN"].map(prefijo => prefijo + sigo.slice(2)) : [];
+      ? ["TAM", "LAN", "ARE"].map(prefijo => prefijo + sigo.slice(2)) : [];
     const coincide = (a) => porHex ? normalizar(a.hex) === sigo :
       porRegistro ? normalizar(a.r) === sigo :
       normalizar(a.flight) === sigo || latam.includes(normalizar(a.flight)) || normalizar(a.r) === sigo;
@@ -533,7 +535,8 @@ export default async function handler(req, res) {
       const identidad = porMatricula ? await identificarMatricula(sigoCrudo, anterior) :
         porHex || opciones ? null : anterior;
       if (identidad) {
-        const mismo = a => normalizar(a.hex) === normalizar(identidad.hex) && !!normalizar(a.hex) &&
+        const mismo = a => (req.query.auto !== "1" || fijo || !normalizar(a.flight) || normalizar(a.flight) === sigo) &&
+          normalizar(a.hex) === normalizar(identidad.hex) && !!normalizar(a.hex) &&
           (!a.r || !identidad.r || normalizar(a.r) === normalizar(identidad.r));
         const pistas = [];
         if (identidad.hex) pistas.push(["hex", identidad.hex]);
@@ -669,6 +672,16 @@ export default async function handler(req, res) {
   if (excluirGratis) utiles = utiles.filter((a) => normalizar(a.flight) !== sigo && normalizar(a.r) !== sigo);
   if (seguido) utiles = [seguido, ...utiles.filter((a) => !seguido.hex || normalizar(a.hex) !== normalizar(seguido.hex))].slice(0, tope);
 
+  let extra = "";
+  if (req.query.auto === "1" && sigo) {
+    // El primer avión sólo pertenece al seguimiento si el encabezado lo confirma.
+    const real = seguido && seguido._calidad !== "estimada" && posicionValida(seguido);
+    const suelo = real && (seguido.alt_baro === "ground" || seguido.alt === "ground" || seguido.on_ground === true);
+    const estado = !real ? "-" : suelo ? "G" : altitud(seguido) > 0 ? "A" : "?";
+    const destino = rutaConocida(seguido, rutas).split("|")[1];
+    const wx = real && destino ? await metar(destino) : "";
+    extra = " ~" + estado + wx;
+  }
   const lineas = utiles.map((a) => {
     // El configurador puede perder la señal entre elegir y la primera
     // actualización. Conservar sólo claves físicas, sin fijar un indicativo
@@ -707,9 +720,9 @@ export default async function handler(req, res) {
 
   // El mismo tiempo de cache que /api/sky: la placa pide cada quince o veinte
   // segundos y no tiene sentido castigar a las fuentes por eso.
-  res.setHeader("Cache-Control", equipo && sigo ? "private, no-store" : "s-maxage=12, stale-while-revalidate=45");
+  res.setHeader("Cache-Control", (equipo || req.query.auto === "1") && sigo ? "private, no-store" : "s-maxage=12, stale-while-revalidate=45");
   res.status(200).send(
-    "#1 " + Math.floor(Date.now() / 1000) + " " + tz + " " + fuente + " " + lineas.length + "\n" +
+    "#1 " + Math.floor(Date.now() / 1000) + " " + tz + " " + fuente + " " + lineas.length + extra + "\n" +
     lineas.join("\n") + (lineas.length ? "\n" : "")
   );
 }
