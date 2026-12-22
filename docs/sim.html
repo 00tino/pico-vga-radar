@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pico Radar</title>
 <link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="logos-radar.css?v=1">
 <style>
 :root{
   --bg:#0a0a0b;--surface:#121214;--elevated:#1a1a1e;--fg:#eceae4;--muted:#9a958b;--subtle:#6f6a62;
@@ -55,7 +56,7 @@ canvas#radar{width:100%;height:100%;display:block}
 .fa-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
 .fa-meta{min-width:0;overflow:hidden}
 .logo{width:36px;height:36px;border-radius:8px;background:var(--paper);color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;overflow:hidden;flex-shrink:0}
-.logo img{width:100%;height:100%;object-fit:contain;background:#fff}
+.logo:has(i){background:transparent;border-radius:0}
 .fa-top{display:flex;justify-content:space-between;gap:8px;align-items:center;min-width:0}
 .fa-id{font-weight:700;font-family:var(--mono);font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fa-st{font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
@@ -322,9 +323,9 @@ body.embed .view.real * { text-shadow: none !important; }
         </div>
         <div class="qr-box">
           <div class="lbl">QR del cliente</div>
-          <p class="rwy-note" style="margin:0 0 10px">El Pico pinta este código. El cliente elige aeropuerto, vista y formato. El tamaño del monitor ya está grabado en esta Raspberry.</p>
+          <p class="rwy-note" style="margin:0 0 10px">Este QR abre el portal de WiFi cuando estás conectado a la red RADAR del equipo. Para configurar las pantallas, usá el QR que aparece después en el monitor.</p>
           <div class="qr-row">
-            <img id="qrImg" alt="QR" width="120" height="120">
+            <img id="qrImg" src="qr-portal.svg" alt="QR del portal de WiFi" width="120" height="120">
             <div>
               <div class="qr-url" id="qrUrl">http://192.168.4.1/</div>
               <button type="button" class="ghost" id="qrTry" style="margin-top:8px;width:auto;padding:0 10px">Probar esta config</button>
@@ -333,7 +334,7 @@ body.embed .view.real * { text-shadow: none !important; }
         </div>
       </div>
       <div id="paneInst" hidden>
-        <p class="rwy-note">Pantalla del instalador. La usás una vez, cuando montás el Pico en este monitor. Queda grabada: el cliente no la toca.</p>
+        <p class="rwy-note">Simulación del monitor. Los ajustes de tamaño quedan en este navegador.</p>
         <div class="field" id="installFields"><span>Pantalla VGA</span>
           <div class="seg" style="grid-template-columns:repeat(4,1fr)">
             <button type="button" data-preset="2">2"</button>
@@ -352,13 +353,13 @@ body.embed .view.real * { text-shadow: none !important; }
         </div>
         <p class="rwy-note" id="dispNote">15" 640×480 · híbrido · 2 tarjetas</p>
         <p class="rwy-note" id="installState">Todavía no está grabado. Probá el tamaño en el CRT y cuando cierre, guardalo.</p>
-        <button type="button" class="primary" id="installLock">Guardar en este Pico</button>
+        <button type="button" class="primary" id="installLock">Guardar en este navegador</button>
         <button type="button" class="ghost" id="installTry" style="margin-top:8px;width:100%">Probar este monitor</button>
       </div>
       <p class="foot" id="foot">ADS-B en vivo</p>
     </div>
   </aside>
 </div>
-<script src="radar.js?v=37"></script>
+<script src="radar.js?v=39"></script>
 </body>
 </html>

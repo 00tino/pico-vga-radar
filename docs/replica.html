@@ -16,7 +16,7 @@
 <body>
 <div class="caja"><canvas id="pantalla"></canvas></div>
 <p id="estado">cargando el firmware…</p>
-<script src="radar-firmware.js"></script>
+<script src="radar-firmware.js?v=12"></script>
 <script>
 // La vista previa no dibuja nada por su cuenta: le pide los cuadros al mismo
 // codigo en C que corre en la Pico, compilado a WebAssembly. Por eso es una
@@ -24,14 +24,17 @@
 // reparto de la pantalla salen del firmware.
 (async () => {
   const q = new URLSearchParams(location.search);
-  const M = await RadarFirmware();
+  const M = await RadarFirmware({ locateFile: (path) => path + "?v=12" });
   const estado = document.getElementById("estado");
 
   const init  = M.cwrap("radar_web_init", null, ["number","number","number","number"]);
   const pant  = M.cwrap("radar_web_pantalla", null,
                   ["number","number","number","string","number","number","string","string","number"]);
-  const listo = M.cwrap("radar_web_pantallas_listas", null, ["number"]);
+  const listo = M.cwrap("radar_web_pantallas_listas", null, ["number","number"]);
   const casa  = M.cwrap("radar_web_casa", null, ["number","number","number","number"]);
+  const vuelo = M.cwrap("radar_web_vuelo_seguido", null,
+                  ["string","string","string","string","string","number","number","number","number","number","number","number"]);
+  const sinVuelo = M.cwrap("radar_web_sin_vuelo_real", null, []);
   const cuadro= M.cwrap("radar_web_cuadro", "number", []);
   const ancho = M.cwrap("radar_web_ancho", "number", []);
   const alto  = M.cwrap("radar_web_alto", "number", []);
@@ -62,7 +65,20 @@
       pant(i, VISTAS[p.vista] ?? 1, LISTAS[p.lista] ?? 0, p.apt || "EZE",
            p.km || 150, p.vuelos || 3, t, p.seguir || "", p.segundos || 15);
     });
-    listo(aMostrar.length);
+    listo(aMostrar.length, Math.max(1, Math.min(32, Number(c?.max_puntos) || 16)));
+    const elegida = aMostrar[0];
+    const v = elegida && elegida.preview_vuelo;
+    const ahora = new Date();
+    const ahoraMin = c && c.zulu
+      ? ahora.getUTCHours() * 60 + ahora.getUTCMinutes()
+      : ahora.getHours() * 60 + ahora.getMinutes();
+    const sigue = elegida.vista === "follow" || elegida.vista === "follow_hybrid";
+    if (sigue && v && v.posicion !== false && elegida.seguir)
+      vuelo(v.adsb || elegida.seguir, v.matricula || "", v.tipo || "", v.ori || "", v.des || "",
+            v.lat || 0, v.lon || 0, v.alt || 0, v.gs || 0, v.track || 0,
+            v.calidad === "estimada" ? 1 : 0, ahoraMin);
+    else if (sigue)
+      sinVuelo();
     if (c && c.casa)
       casa(c.casa.on ? 1 : 0, Math.round((Number(c.casa.lat) || 0) * 10000),
            Math.round((Number(c.casa.lon) || 0) * 10000), Number(c.casa.km) || 3);

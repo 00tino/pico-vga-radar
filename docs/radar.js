@@ -296,13 +296,19 @@ function setupPicoSave() {
   const inst = document.getElementById("tabInst");
   if (inst) inst.hidden = true;          // el cliente no ve la instalacion
   const box = document.createElement("div");
-  box.innerHTML = '<button type="button" class="primary" id="picoSave">Guardar en el radar</button>' +
-    '<p class="rwy-note" id="picoNote">Equipo en ' + PICO_IP + '. Guarda y el monitor cambia al toque.</p>';
+  box.innerHTML = '<button type="button" class="primary" id="picoSave">Revisar en el configurador</button>' +
+    '<p class="rwy-note" id="picoNote">Equipo en ' + PICO_IP + '. Confirmá las pantallas antes de guardar.</p>';
   const tabs = document.querySelector(".tabs");
   if (tabs && tabs.parentNode) tabs.parentNode.insertBefore(box, tabs.nextSibling);
   document.getElementById("picoSave").addEventListener("click", () => {
     grabForm();
-    location.href = "http://" + PICO_IP + "/save?" + cfgQuery();
+    const q = new URLSearchParams(cfgQuery());
+    q.set("pico", PICO_IP);
+    q.set("desde", "sim");
+    q.set("vuelos", carouselN);
+    const dev = new URLSearchParams(location.search).get("dev");
+    if (dev) q.set("dev", dev);
+    location.href = "setup.html?" + q;
   });
 }
 function installQuery() {
@@ -333,10 +339,10 @@ function applyInstallLock() {
   const btn = document.getElementById("installLock");
   const state = document.getElementById("installState");
   const L = layoutOf(spec);
-  if (btn) btn.textContent = installLocked ? "Cambiar instalación" : "Guardar en este Pico";
+  if (btn) btn.textContent = installLocked ? "Cambiar instalación" : "Guardar en este navegador";
   if (state) state.textContent = installLocked
-    ? ("Grabado en este Pico: " + L.label + ". El cliente elige vista y formato, no el tamaño.")
-    : "Todavía no está grabado. Probá el tamaño en el CRT y cuando cierre, guardalo.";
+    ? ("Simulación guardada en este navegador. " + L.label)
+    : "Probá el tamaño y guardalo para la próxima simulación.";
 }
 function showPane(which) {
   const tabs = { tabMon: "paneMon", tabCfg: "paneCfg", tabInst: "paneInst" };
@@ -346,13 +352,6 @@ function showPane(which) {
     if (t) t.classList.toggle("on", id === which);
     if (pane) pane.hidden = id !== which;
   });
-}
-function updateQr() {
-  const pico = "http://192.168.4.1/?" + cfgQuery();
-  const img = document.getElementById("qrImg");
-  const url = document.getElementById("qrUrl");
-  if (img) img.src = "https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=" + encodeURIComponent(pico);
-  if (url) url.textContent = pico;
 }
 function applyDisp() {
   const L = layoutOf(spec);
@@ -385,7 +384,6 @@ function applyDisp() {
   if (viewSeg) viewSeg.style.gridTemplateColumns = L.hybridOk ? "1fr 1fr 1fr" : "1fr 1fr";
   document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === matchPreset(spec)));
   applyInstallLock();
-  updateQr();
 }
 function applyQuery() {
   const q = new URLSearchParams(location.search);
@@ -1229,7 +1227,7 @@ function logoHTML(a) {
   const name = isReg(id) ? id : pair[1];
   const fb = '<div class="fb">' + (iata || name || "GA").slice(0, 2) + "</div>";
   if (!iata) return fb;
-  return '<img alt="' + iata + '" src="logos/' + iata + '.png" onerror="this.outerHTML=this.dataset.fb" data-fb=\'' + fb + "'>";
+  return '<i role="img" aria-label="' + iata + '" class="al-' + iata + '"></i>';
 }
 function cardHTML(a) {
   const pair = airlineOf(a.flight);
